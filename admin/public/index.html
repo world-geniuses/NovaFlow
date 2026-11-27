@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NovaFlow Admin</title>
+<style>
+:root{--bg:#f6f7f0;--card:#fff;--ink:#252a21;--muted:#616b54;--line:#dce1d0;--accent:#34452a;--soft:#f1f3e7;--bad:#a94235;--ok:#426a2d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}
+header{display:flex;align-items:center;gap:16px;padding:14px 22px;background:var(--card);border-bottom:1px solid var(--line)}
+header h1{font-size:17px;margin:0}header .spacer{flex:1}header .who{color:var(--muted);font-size:13px}
+button{border:0;border-radius:9px;padding:8px 12px;background:var(--accent);color:#fff;font:inherit;cursor:pointer}
+button.ghost{background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+nav{display:flex;gap:6px;padding:12px 22px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
+nav button{background:transparent;color:var(--muted);border:1px solid transparent}
+nav button.active{background:var(--soft);color:var(--ink);border-color:var(--line)}
+main{max-width:1180px;margin:0 auto;padding:22px}
+section{display:none}section.active{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+h2{font-size:15px;margin:0 0 12px}h3{font-size:13px;margin:0 0 8px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:500}tr:last-child td{border-bottom:0}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--soft);font-size:12px}
+.pill.ok{color:var(--ok)}.pill.bad{color:var(--bad)}
+.muted{color:var(--muted)}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+label{display:block;font-size:12px;color:var(--muted)}input,select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.kpi{background:var(--soft);border-radius:12px;padding:14px}.kpi strong{display:block;font-size:22px}.kpi span{color:var(--muted);font-size:12px}
+.note{margin:0 0 12px;color:var(--muted);font-size:13px}.error{color:var(--bad)}
+</style>
+</head>
+<body>
+<header>
+  <h1>NovaFlow Admin</h1>
+  <span class="who" id="who"></span>
+  <span class="spacer"></span>
+  <button class="ghost" onclick="logout()">退出</button>
+</header>
+<nav>
+  <button data-tab="overview" class="active">概览</button>
+  <button data-tab="users">用户与积分</button>
+  <button data-tab="collect">抖音采集</button>
+  <button data-tab="fleet">团队与设备</button>
+</nav>
+<main>
+  <section id="overview" class="active">
+    <div class="card"><h2>服务状态</h2><div class="grid" id="health"></div></div>
+    <div class="card"><h2>说明</h2><p class="note">这是统一管理入口，三个服务仍然独立：NovaFlow Account 管用户/积分，novaflow-collect 管抖音采集，dsh-fleet 管团队/设备/插件。</p></div>
+  </section>
+
+  <section id="users">
+    <div class="card">
+      <h2>用户与积分</h2>
+      <div class="row" style="margin-bottom:14px">
+        <div><label>用户</label><select id="point-user"></select></div>
+        <div><label>变动积分（正数加分，负数扣分）</label><input id="point-delta" type="number" value="100" style="width:160px"></div>
+        <div><label>备注</label><input id="point-note" placeholder="管理员调整" style="width:220px"></div>
+        <button onclick="adjustPoints()">提交</button>
+        <button class="ghost" onclick="loadUsers()">刷新</button>
+      </div>
+      <div id="users-table" class="muted">加载中…</div>
+    </div>
+  </section>
+
+  <section id="collect">
+    <div class="card"><h2>抖音采集订单</h2><div class="row" style="margin-bottom:12px"><button class="ghost" onclick="loadCollect()">刷新</button></div><div id="collect-table" class="muted">加载中…</div></div>
+    <div class="card"><h2>激活码</h2><div id="codes-table" class="muted">加载中…</div></div>
+  </section>
+
+  <section id="fleet">
+    <div class="card"><h2>dsh-fleet 成员</h2><div class="row" style="margin-bottom:12px"><button class="ghost" onclick="loadFleet()">刷新</button></div><div id="fleet-table" class="muted">加载中…</div></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id)
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const money = (value) => Number(value || 0).toLocaleString('zh-CN')
+
+async function api(path, init) {
+  const res = await fetch(path, { credentials: 'same-origin', ...init })
+  const text = await res.text()
+  let body
+  try { body = text ? JSON.parse(text) : {} } catch { body = { error: text } }
+  if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`)
+  return body
+}
+
+function table(headers, rows) {
+  if (!rows.length) return '<p class="muted">暂无数据</p>'
+  return `<table><thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+}
+
+async function loadMe() {
+  try { const data = await api('/api/me'); $('who').textContent = `${data.user.username} · ${data.user.role}` } catch { location.href = '/login' }
+}
+
+async function loadHealth() {
+  try {
+    const data = await api('/api/health')
+    $('health').innerHTML = data.checks.map(c => `<div class="kpi"><strong class="${c.ok ? '' : 'error'}">${c.ok ? '正常' : '不可用'}</strong><span>${esc(c.name)}</span></div>`).join('')
+  } catch (e) { $('health').innerHTML = `<p class="error">${esc(e.message)}</p>` }
+}
+
+async function loadUsers() {
+  const box = $('users-table')
+  try {
+    const data = await api('/api/users')
+    const users = data.users || []
+    $('point-user').innerHTML = users.map(u => `<option value="${u.id}">#${u.id} ${esc(u.username)}（${money(u.balance)} 积分）</option>`).join('')
+    box.innerHTML = table(['ID', '用户名', '显示名', '邮箱', '角色', '状态', '积分', '冻结'], users.map(u => [
+      u.id, esc(u.username), esc(u.display_name), esc(u.email || '—'), esc(u.role), u.status === 1 ? '启用' : '禁用',
+      `<strong>${money(u.balance)}</strong>`, money(u.held),
+    ]))
+  } catch (e) { box.innerHTML = `<p class="error">${esc(e.message)}</p>` }
+}
+
+async function adjustPoints() {
+  const userId = Number($('point-user').value)
+  const delta = Number($('point-delta').value)
+  const note = $('point-note').value
+  if (!userId || !Number.isInteger(delta) || delta === 0) { alert('请选择用户并填写非零整数积分'); return }
+  try {
+    await api('/api/points', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user_id: userId, delta, note }) })
+    await loadUsers()
+  } catch (e) { alert(e.message) }
+}
+
+async function loadCollect() {
+  const ordersBox = $('collect-table'), codesBox = $('codes-table')
+  try {
+    const orders = await api('/api/collect/orders')
+    const items = orders.items || orders.orders || []
+    ordersBox.innerHTML = table(['订单号', '套餐', '金额', '状态', '创建时间'], items.map(o => [
+      `<span class="mono">${esc(o.out_trade_no || o.trade_no || '—')}</span>`, esc(o.plan_id || '—'), esc(o.money || '—'),
+      esc(o.status || '—'), esc(o.created_at || o.create_time || '—'),
+    ]))
+  } catch (e) { ordersBox.innerHTML = `<p class="error">${esc(e.message)}</p>` }
+  try {
+    const codes = await api('/api/collect/codes')
+    const items = codes.items || codes.codes || []
+    codesBox.innerHTML = table(['激活码', '天数', '状态', '用户', '到期'], items.map(c => [
+      `<span class="mono">${esc(String(c.code || '').slice(0, 12))}…</span>`, c.days ?? '—', esc(c.status || '—'),
+      c.user_id ?? '—', esc(c.expires_at || '—'),
+    ]))
+  } catch (e) { codesBox.innerHTML = `<p class="error">${esc(e.message)}</p>` }
+}
+
+async function loadFleet() {
+  const box = $('fleet-table')
+  try {
+    const data = await api('/api/fleet/employees')
+    const items = data.employees || []
+    box.innerHTML = table(['ID', '成员', '用户名', '权限组', '额度', '状态', '设备'], items.map(e => [
+      e.id, esc(e.name), esc(e.username), esc(e.role_name || e.role_id || '—'), money(e.quota_granted_usd),
+      esc(e.status || '—'), e.deviceCount ?? '—',
+    ]))
+  } catch (e) { box.innerHTML = `<p class="error">${esc(e.message)}</p>` }
+}
+
+async function logout() { await fetch('/logout', { method: 'POST' }); location.href = '/login' }
+
+document.querySelectorAll('nav button').forEach(button => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b === button))
+    document.querySelectorAll('section').forEach(s => s.classList.toggle('active', s.id === button.dataset.tab))
+    if (button.dataset.tab === 'users') loadUsers()
+    if (button.dataset.tab === 'collect') loadCollect()
+    if (button.dataset.tab === 'fleet') loadFleet()
+  })
+})
+
+loadMe(); loadHealth()
+</script>
+</body>
+</html>
