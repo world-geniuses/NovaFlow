@@ -1,0 +1,159 @@
+name: dsh-fleet
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    restart: unless-stopped
+    init: true
+    environment:
+      GATEWAY_HOST: 0.0.0.0
+      GATEWAY_PORT: "3420"
+      GATEWAY_DB: /var/lib/dsh-fleet/gateway.db
+      GATEWAY_ADMIN_TOKEN: ${GATEWAY_ADMIN_TOKEN:?set GATEWAY_ADMIN_TOKEN in .env}
+      NOVAFLOW_ACCOUNT_BASE: ${NOVAFLOW_ACCOUNT_BASE:-}
+      NOVAFLOW_INTERNAL_TOKEN: ${NOVAFLOW_INTERNAL_TOKEN:-}
+    volumes:
+      - gateway-data:/var/lib/dsh-fleet
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3420/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    logging: *default-logging
+
+  control-plane:
+    build:
+      context: .
+      dockerfile: control-plane/Dockerfile
+    restart: unless-stopped
+    init: true
+    depends_on:
+      gateway:
+        condition: service_healthy
+    environment:
+      CP_HOST: 0.0.0.0
+      CP_PORT: "3400"
+      CP_DB: /var/lib/dsh-fleet/control-plane.db
+      CP_ADMIN_TOKEN: ${CP_ADMIN_TOKEN:?set CP_ADMIN_TOKEN in .env}
+      CP_SECRET: ${CP_SECRET:?set CP_SECRET in .env}
+      CP_PUBLIC_BASE: ${CP_PUBLIC_BASE:?set CP_PUBLIC_BASE in .env}
+      GATEWAY_BASE: http://gateway:3420
+      GATEWAY_PUBLIC_BASE: ${GATEWAY_PUBLIC_BASE:?set GATEWAY_PUBLIC_BASE in .env}
+      GATEWAY_ADMIN_TOKEN: ${GATEWAY_ADMIN_TOKEN:?set GATEWAY_ADMIN_TOKEN in .env}
+      CP_UPDATE_SOCKET: ${CP_UPDATE_SOCKET:-}
+      CP_BOOTSTRAP_ADMIN: ${CP_BOOTSTRAP_ADMIN:-true}
+      CP_ADMIN_INITIAL_USD: ${CP_ADMIN_INITIAL_USD:-0}
+      NOVAFLOW_ACCOUNT_BASE: ${NOVAFLOW_ACCOUNT_BASE:-}
+      NOVAFLOW_INTERNAL_TOKEN: ${NOVAFLOW_INTERNAL_TOKEN:-}
+      NOVAFLOW_TEAM_ID: ${NOVAFLOW_TEAM_ID:-}
+      NOVAFLOW_POINTS_PER_USD: ${NOVAFLOW_POINTS_PER_USD:-700}
+    volumes:
+      - control-plane-data:/var/lib/dsh-fleet
+      - ${FLEET_UPDATE_IPC_DIR:-./.dsh-fleet-updater/ipc}:/run/dsh-fleet-updater:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3400/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    logging: *default-logging
+
+  caddy:
+    image: caddy:2.11.6-alpine
+    restart: unless-stopped
+    init: true
+    depends_on:
+      gateway:
+        condition: service_healthy
+      control-plane:
+        condition: service_healthy
+    environment:
+      CP_PUBLIC_BASE: ${CP_PUBLIC_BASE:?set CP_PUBLIC_BASE in .env}
+      GATEWAY_PUBLIC_BASE: ${GATEWAY_PUBLIC_BASE:?set GATEWAY_PUBLIC_BASE in .env}
+      CP_UPSTREAM: control-plane:3400
+      GATEWAY_UPSTREAM: gateway:3420
+      CADDY_HTTP_PORT: ${CADDY_HTTP_PORT:-80}
+      CADDY_HTTPS_PORT: ${CADDY_HTTPS_PORT:-443}
+      CADDY_LEGACY_CP_PORT: ${CADDY_LEGACY_CP_PORT:-3400}
+      CADDY_LEGACY_GW_PORT: ${CADDY_LEGACY_GW_PORT:-3420}
+    ports:
+      - "${CADDY_HTTP_PORT:-80}:${CADDY_HTTP_PORT:-80}"
+      - "${CADDY_HTTPS_PORT:-443}:${CADDY_HTTPS_PORT:-443}"
+      - "${CADDY_LEGACY_CP_PORT:-3400}:${CADDY_LEGACY_CP_PORT:-3400}"
+      - "${CADDY_LEGACY_GW_PORT:-3420}:${CADDY_LEGACY_GW_PORT:-3420}"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: *default-logging
+
+  backup:
+    build:
+      context: .
+      dockerfile: deploy/backup.Dockerfile
+    restart: unless-stopped
+    init: true
+    depends_on:
+      gateway:
+        condition: service_healthy
+      control-plane:
+        condition: service_healthy
+    environment:
+      GATEWAY_DB: /var/lib/dsh-fleet/gateway/gateway.db
+      CP_DB: /var/lib/dsh-fleet/control-plane/control-plane.db
+      BACKUP_DIR: /var/lib/dsh-fleet-backups
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    volumes:
+      - gateway-data:/var/lib/dsh-fleet/gateway
+      - control-plane-data:/var/lib/dsh-fleet/control-plane
+      - backups:/var/lib/dsh-fleet-backups
+    logging: *default-logging
+
+  restore-verify:
+    build:
+      context: .
+      dockerfile: deploy/backup.Dockerfile
+    command: ["node", "scripts/restore-verify-scheduler.mjs"]
+    restart: unless-stopped
+    init: true
+    environment:
+      BACKUP_DIR: /var/lib/dsh-fleet-backups
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    volumes:
+      - backups:/var/lib/dsh-fleet-backups
+    logging: *default-logging
+
+  alert-monitor:
+    build:
+      context: .
+      dockerfile: deploy/backup.Dockerfile
+    command: ["node", "scripts/alert-monitor.mjs"]
+    restart: unless-stopped
+    init: true
+    environment:
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      ALERT_READINESS_FAILURES: ${ALERT_READINESS_FAILURES:-3}
+      ALERT_DISK_PERCENT: ${ALERT_DISK_PERCENT:-85}
+      ALERT_CHECK_INTERVAL_MS: ${ALERT_CHECK_INTERVAL_MS:-30000}
+      ALERT_DISK_PATH: /monitor/backups
+      GATEWAY_READY_URL: http://gateway:3420/ready
+      CONTROL_PLANE_READY_URL: http://control-plane:3400/ready
+    volumes:
+      - backups:/monitor/backups:ro
+    logging: *default-logging
+
+volumes:
+  gateway-data:
+  control-plane-data:
+  caddy-data:
+  caddy-config:
+  backups:

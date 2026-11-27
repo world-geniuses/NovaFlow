@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+
+  containers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GATEWAY_ADMIN_TOKEN: ci-gateway-admin
+      CP_ADMIN_TOKEN: ci-cp-admin
+      CP_SECRET: ci-cp-secret
+      CP_PUBLIC_BASE: http://127.0.0.1:3400
+      GATEWAY_PUBLIC_BASE: http://127.0.0.1:3420
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker build -f gateway/Dockerfile -t dsh-fleet-gateway:ci .
+      - run: docker build -f control-plane/Dockerfile -t dsh-fleet-control-plane:ci .
+
+  gateway-release:
+    needs: [test, containers]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Publish Gateway build separately from Agent Plugin
+        env:
+          BEFORE_REVISION: ${{ github.event.before }}
+        run: node scripts/server-release.mjs "$BEFORE_REVISION"

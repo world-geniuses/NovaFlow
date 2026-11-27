@@ -1,0 +1,9 @@
+# dsh-fleet-agent 的挂载声明（bundle patch 层）。
+#
+# 由 package.json 的 dsh.bundle.patch 指向本文件，`dsh plugin --profile <p> add link:<本目录>` 时
+# 会被 dsh 读取并校验（缺这个文件安装会被直接拒绝：Cannot validate installed package）。
+#
+# insert 把插件挂进加载器；id 是加载器条目 id，name 是包名。
+- insert:
+    - id: dsh-fleet-agent
+      name: 'dsh-fleet-agent'

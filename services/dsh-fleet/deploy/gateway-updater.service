@@ -1,0 +1,17 @@
+[Unit]
+Description=DSH Fleet Gateway update service
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+# 按实际安装替换用户、工作目录和 EnvironmentFile。
+User=dsh-fleet
+WorkingDirectory=/opt/dsh-fleet
+EnvironmentFile=/opt/dsh-fleet/.env
+ExecStart=/usr/local/bin/node /opt/dsh-fleet/deploy/gateway-updater-launch.mjs
+Restart=always
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

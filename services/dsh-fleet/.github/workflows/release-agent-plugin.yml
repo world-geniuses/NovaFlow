@@ -1,0 +1,39 @@
+name: Release Agent Plugin
+on:
+  push:
+    tags:
+      - 'fleet-agent-v*'
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify release version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          const pkg = JSON.parse(readFileSync('agent-plugin/package.json', 'utf8'));
+          if (process.env.RELEASE_TAG !== `fleet-agent-v${pkg.version}` || !/^\d+\.\d+\.\d+$/.test(pkg.version)) {
+            throw new Error('Tag must match the stable agent-plugin package version');
+          }
+          JS
+      - name: Test plugin
+        run: npm run test:plugin
+      - name: Package plugin and checksum
+        run: |
+          mkdir -p release
+          npm pack ./agent-plugin --ignore-scripts --pack-destination release
+          cd release
+          sha256sum dsh-fleet-agent-*.tgz > "$(basename dsh-fleet-agent-*.tgz).sha256"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: gh release create "$RELEASE_TAG" release/* --verify-tag --generate-notes --title "$RELEASE_TAG"

@@ -1,0 +1,25 @@
+{
+  "name": "dsh-fleet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "团队 dsh 管理：团队 LLM 网关 + 员工端 dsh 插件 + 双端用量看板",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "test": "node test/run-all.mjs",
+    "test:gateway": "node test/run-all.mjs gateway",
+    "test:control-plane": "node test/run-all.mjs control-plane",
+    "test:plugin": "node test/run-all.mjs agent-plugin",
+    "test:mock": "node test/mock-upstream.mjs",
+    "start:gateway": "node gateway/src/server.mjs",
+    "start:cp": "node control-plane/src/server.mjs",
+    "deploy": "node scripts/deploy.mjs deploy",
+    "rollback": "node scripts/deploy.mjs rollback",
+    "cutover:plan": "node scripts/cutover.mjs plan",
+    "cutover:apply": "node scripts/cutover.mjs apply",
+    "cutover:resume": "node scripts/cutover.mjs resume",
+    "cutover:finalize": "node scripts/cutover.mjs finalize"
+  }
+}
