@@ -1,0 +1,40 @@
+{
+  "name": "dsh-fleet-agent",
+  "version": "0.1.3",
+  "private": true,
+  "description": "员工端 dsh 插件：入网、下发团队网关的模型配置、上报用量旁证",
+  "type": "module",
+  "scripts": {
+    "preview:team-design": "node prototype/server.mjs"
+  },
+  "main": "src/dsh-plugin.mjs",
+  "exports": {
+    ".": "./src/dsh-plugin.mjs",
+    "./client": "./src/client/index.js",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "fleet-agent": "src/cli.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "files": [
+    "src/",
+    "cordis.yml",
+    "!**/__pycache__/**",
+    "!**/*.pyc",
+    "!**/*.pyo"
+  ],
+  "dshFleet": {
+    "minGatewayProtocol": 1
+  }
+}

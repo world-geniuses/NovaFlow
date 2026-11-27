@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="cloud">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Fleet 模型网关管理后台：渠道、模型价格、成员额度与用量。">
+  <title>Fleet · 网关管理</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23365f85'/%3E%3Cpath d='M10 25V9h13M10 16h10' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/admin/style.css">
+  <script src="/admin/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">跳到主要内容</a>
+  <section id="login" class="login-screen">
+    <div class="login-intro">
+      <a class="brand" href="/admin/" aria-label="Fleet 网关管理">fleet<span>.</span></a>
+      <h1>让每一次调用，<br>都有清晰的去向。</h1>
+      <p>连接模型渠道，管理团队额度，<br>查看真实的调用与费用。</p>
+      <div class="login-facts"><span>渠道与模型</span><span>成员与额度</span><span>用量与审计</span></div>
+    </div>
+    <div class="login-panel">
+      <form id="login-form" class="login-form">
+        <h2>登录网关管理</h2>
+        <p class="muted">使用你的网关账号。无需启动 DSH。</p>
+        <div class="form-field"><label for="login-username">账号</label><input id="login-username" name="username" type="text" placeholder="输入成员用户名" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="60"></div>
+        <div class="form-field"><label for="login-password">密码</label><input id="login-password" name="password" type="password" placeholder="输入登录密码" autocomplete="current-password" required maxlength="128"></div>
+        <p class="field-help">登录当前网关；账号须拥有看板权限。</p>
+        <p id="login-message" class="field-help" role="status" hidden></p>
+        <p id="login-error" class="error" role="alert" hidden></p>
+        <button class="button primary" type="submit">进入管理后台</button>
+        <p class="login-note">会话有效期为 8 小时。退出登录后会立即失效。</p>
+      </form>
+      <button id="login-theme" class="button quiet" type="button">切换为石墨主题</button>
+    </div>
+  </section>
+  <div id="app" class="app" hidden>
+    <button id="backdrop" class="backdrop" type="button" aria-label="关闭导航" hidden></button>
+    <aside id="sidebar" class="sidebar">
+      <a class="brand" href="#overview" aria-label="Fleet 网关管理">fleet<span>.</span></a>
+      <div class="workspace-label"><strong>模型网关</strong><span>团队管理工作空间</span></div>
+      <nav id="navigation" aria-label="网关管理导航"></nav>
+      <div class="sidebar-bottom"><span class="sidebar-caption">Gateway 管理后台</span><div class="identity"><span id="avatar" class="avatar"></span><div><strong id="username"></strong><span id="role"></span></div></div></div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar"><div class="crumb"><button id="menu" class="icon-button" type="button" aria-label="打开导航" aria-expanded="false"></button><span>网关管理</span><span class="divider">/</span><strong id="crumb-title">概览</strong></div><div class="top-actions"><button id="theme" class="icon-button" type="button" aria-label="切换主题"></button><button class="button quiet" type="button" data-action="change-password">修改密码</button><button id="logout" class="button quiet" type="button">退出登录</button></div></header>
+      <main id="content" tabindex="-1">
+        <div class="page-heading"><div><h1 id="page-title">概览</h1><p id="page-description"></p></div><div id="page-actions"></div></div>
+        <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+        <div id="view" aria-live="polite"></div>
+        <footer><strong>fleet.</strong><span>模型调用由 Gateway 计量 · 管理操作按成员权限执行</span></footer>
+      </main>
+    </div>
+  </div>
+  <dialog id="editor" aria-labelledby="editor-title"><form id="editor-form"><div class="dialog-heading"><h2 id="editor-title"></h2><button id="close-editor" class="icon-button" type="button" aria-label="关闭编辑"></button></div><div id="editor-fields"></div><p id="editor-error" class="error" role="alert" hidden></p><div class="dialog-actions"><button id="cancel-editor" class="button" type="button">取消</button><button id="save-editor" class="button primary" type="submit">保存</button></div></form></dialog>
+</body>
+</html>

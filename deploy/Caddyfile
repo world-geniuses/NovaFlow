@@ -1,0 +1,35 @@
+{
+	admin off
+	http_port {$CADDY_HTTP_PORT:80}
+	https_port {$CADDY_HTTPS_PORT:443}
+}
+
+(control_plane) {
+	reverse_proxy {$CP_UPSTREAM}
+}
+
+(gateway_routes) {
+	@allowed path /v1/* /health
+	handle @allowed {
+		reverse_proxy {$GATEWAY_UPSTREAM}
+	}
+	handle {
+		respond 404
+	}
+}
+
+{$CP_PUBLIC_BASE} {
+	import control_plane
+}
+
+{$GATEWAY_PUBLIC_BASE} {
+	import gateway_routes
+}
+
+http://:{$CADDY_LEGACY_CP_PORT:3400} {
+	import control_plane
+}
+
+http://:{$CADDY_LEGACY_GW_PORT:3420} {
+	import gateway_routes
+}

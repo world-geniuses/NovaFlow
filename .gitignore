@@ -1,0 +1,37 @@
+# 数据库与快照无论放在哪里都不入库
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+*.bundle
+backups/
+
+# 运行数据：控制面与网关的库（**含渠道 key 与令牌 key**，绝不能入库）
+# 不锚定：在子目录里误启动生成的库（如 gateway/gateway/data/）也要兜住
+**/data/
+control-plane/config.json
+
+node_modules/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+.dsh-fleet-deploy.json
+.dsh-fleet-cutover/
+.dsh-fleet-update.json
+.dsh-fleet-update.json.*.tmp
+.dsh-fleet-updates/
+.dsh-fleet-provider.json
+.dsh-fleet-provider.json.*.tmp
+
+# 本机验收截图可能包含企业运行信息
+.impeccable/
+
+.dsh-fleet-deploy.lock
+.dsh-fleet-updater/
