@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createNovaFlowAccountUi, novaFlowAccountCopy } from '../src/novaflow/account-ui.ts'
 import type { GroupSelection } from '../src/novaflow/group-policy.ts'
 import type { GroupSelectionResult, NovaFlowDesktopSnapshot } from '../src/novaflow/runtime.ts'
+import type { TeamSummaryView, TeamTopUpInfo } from '../src/novaflow/team.ts'
 import { DEFAULT_NOVAFLOW_ORIGIN } from '../src/novaflow/server-default.ts'
 
 const serverOrigin = 'https://api.novaflow.com'
@@ -41,6 +42,12 @@ function fixture(initial = signedOut, language = 'en', openTopUp?: () => void) {
     cancel: vi.fn(async () => signedOut), signOut: vi.fn(async () => ({ remoteRevoked: true })),
     refresh: vi.fn(async () => {}), refreshWallet: vi.fn(async () => {}), refreshCatalog: vi.fn(async () => {}),
     restore: vi.fn(async () => latest),
+    readTeam: vi.fn<() => Promise<TeamSummaryView | null>>(async () => null),
+    readTeamTopUpInfo: vi.fn<() => Promise<TeamTopUpInfo>>(async () => ({ packages: [], payMethods: [] })),
+    inviteTeamMember: vi.fn(async () => ({})),
+    setTeamMemberLimit: vi.fn(async () => ({})),
+    startTeamPlan: vi.fn(async () => 'cancelled' as const),
+    startTeamTopup: vi.fn(async () => 'cancelled' as const),
     selectGroup: vi.fn<(selection: GroupSelection) => Promise<GroupSelectionResult>>(async () => 'selected'),
     subscribe: (callback: typeof listener) => { listener = callback; return unsubscribe },
     ...openTopUp === undefined ? {} : { openTopUp },
@@ -538,6 +545,9 @@ describe('native NovaFlow account UI', () => {
       signOut: () => runtime.signOut(), restore: () => runtime.restore(), refresh: () => runtime.refreshAccount(),
       refreshCatalog: () => runtime.refreshCatalog(), refreshWallet: () => runtime.refreshWallet(),
       selectGroup: value => runtime.selectGroup(value), setServer: value => runtime.setServerOrigin(value), openPage: vi.fn(),
+      readTeam: async () => null, readTeamTopUpInfo: async () => ({ packages: [], payMethods: [] }),
+      inviteTeamMember: async () => ({}), setTeamMemberLimit: async () => ({}),
+      startTeamPlan: async () => 'cancelled', startTeamTopup: async () => 'cancelled',
       subscribe: (callback) => { listener = callback; return () => { listener = () => {} } },
     }, novaFlowAccountCopy('en'))
     disposers.push(() => { ui.dispose() })
@@ -581,9 +591,61 @@ describe('native NovaFlow account UI', () => {
     expect(openTopUp).toHaveBeenCalledOnce()
   })
 
+  it('hides the personal top-up action for a team member', async () => {
+    const openTopUp = vi.fn()
+    const f = fixture(signedIn, 'en', openTopUp)
+    f.operations.readTeam.mockResolvedValue({
+      id: 7, name: 'Acme', status: 'active', expiresAt: 1_800_000_000, role: 'member', balance: 4200, held: 0,
+      monthlyLimitPoints: 1000, monthlyUsedPoints: 250, members: [],
+    })
+    await f.ui.open()
+    await vi.waitFor(() => { expect(f.operations.readTeam).toHaveBeenCalled() })
+    await vi.waitFor(() => { expect(button('Top up').hidden).toBe(true) })
+    expect(f.operations.readTeamTopUpInfo).not.toHaveBeenCalled()
+  })
+
   it('explains a browser denial instead of a generic failure', async () => {
     const { ui, page } = fixture({ account: { status: 'signed-out', errorCode: 'access_denied' }, serverOrigin, catalogStatus: 'unavailable' })
     await ui.open()
     expect(page.textContent).toContain('You denied the authorization in the browser.')
+  })
+
+  it('opens the team panel and sends owner actions through the account operations', async () => {
+    const { ui, page, operations } = fixture(signedIn)
+    operations.readTeam.mockResolvedValue({
+      id: 7, name: 'Acme', status: 'active', expiresAt: 1_800_000_000, role: 'owner', balance: 4200, held: 10,
+      monthlyLimitPoints: null, monthlyUsedPoints: 0,
+      members: [{ userId: 11, username: 'alice', displayName: 'Alice', role: 'member', limitPoints: 1000, usedPoints: 250 }],
+    })
+    operations.readTeamTopUpInfo.mockResolvedValue({
+      packages: [{ points: 1500, money: '39.90', name: '1500 points', days: 30 }], payMethods: [],
+    })
+    await ui.open()
+    button('Team').click()
+    await vi.waitFor(() => { expect(page.textContent).toContain('Acme') })
+    expect(page.textContent).toContain('4200')
+    expect(page.textContent).toContain('Alice')
+    const email = page.querySelector<HTMLInputElement>('.team-invite input')!
+    email.value = 'bob@example.com'
+    button('Send invite').click()
+    await vi.waitFor(() => { expect(operations.inviteTeamMember).toHaveBeenCalledWith('bob@example.com') })
+    await vi.waitFor(() => { expect(operations.readTeam.mock.calls.length).toBeGreaterThanOrEqual(2) })
+    await new Promise(resolve => setTimeout(resolve, 50))
+    const limit = page.querySelector<HTMLInputElement>('.team-member input')!
+    limit.value = '2000'
+    button('Save limit').click()
+    await vi.waitFor(() => { expect(operations.setTeamMemberLimit).toHaveBeenCalledWith(11, 2000) })
+    await new Promise(resolve => setTimeout(resolve, 50))
+    button('1500 points · ¥39.90').click()
+    await vi.waitFor(() => { expect(operations.startTeamTopup).toHaveBeenCalledWith(1500) })
+  })
+
+  it('offers the team plan to an account without a team', async () => {
+    const { ui, page, operations } = fixture(signedIn)
+    await ui.open()
+    button('Team').click()
+    await vi.waitFor(() => { expect(page.textContent).toContain('Team plan') })
+    button('Start team plan').click()
+    await vi.waitFor(() => { expect(operations.startTeamPlan).toHaveBeenCalledOnce() })
   })
 })

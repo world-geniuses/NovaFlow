@@ -4,6 +4,8 @@ import { formatQuota } from './quota-display.ts'
 import type { NovaFlowDesktopSnapshot, GroupSelectionResult } from './runtime.ts'
 import type { AccountFailure } from './account-errors.ts'
 import { DEFAULT_NOVAFLOW_ORIGIN } from './server-default.ts'
+import type { TeamOrderState, TeamSummaryView, TeamTopUpInfo } from './team.ts'
+import { renderTeamPanel, type TeamCopy, type TeamPanelActions, type TeamTopUpOption } from './team-ui.ts'
 
 /** High-level native operations; the UI has no credential, URL, provider, or filesystem operations. */
 export interface NovaFlowAccountUiOperations {
@@ -23,6 +25,18 @@ export interface NovaFlowAccountUiOperations {
   openPage(page: 'wallet' | 'usage' | 'devices'): Promise<void>
   /** Open the native top-up dialog; absent when this build cannot pay in-app. */
   openTopUp?(): void
+  /** Read the account's team summary; null when the account belongs to no team. */
+  readTeam(): Promise<TeamSummaryView | null>
+  /** Read team point packages for the owner; empty for members and failures. */
+  readTeamTopUpInfo(): Promise<TeamTopUpInfo>
+  /** Invite one member by email; resolves with the invitation record. */
+  inviteTeamMember(email: string): Promise<unknown>
+  /** Set one member's monthly point limit; null removes the limit. */
+  setTeamMemberLimit(userId: number, limitPoints: number | null): Promise<unknown>
+  /** Create the team plan order and wait for its payment outcome. */
+  startTeamPlan(): Promise<TeamOrderState | 'cancelled'>
+  /** Create one team points order and wait for its payment outcome. */
+  startTeamTopup(amount: number): Promise<TeamOrderState | 'cancelled'>
   subscribe(listener: (snapshot: NovaFlowDesktopSnapshot) => void): () => void
 }
 
@@ -241,6 +255,22 @@ const STYLES = `
   .hcx-groups .hcx-select { flex-basis: 100%; }
   .hcx-auto-ratio { display: none; }
 }
+.hcx-page > .hcx-team { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.hcx-team { gap: 14px; }
+.hcx-team .team-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.hcx-team .team-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.hcx-team .team-title { margin: 0; font-size: 16px; font-weight: 500; line-height: 24px; overflow-wrap: anywhere; }
+.hcx-team .team-cards { display: flex; flex-wrap: wrap; gap: 10px; }
+.hcx-team .team-card { display: flex; flex-direction: column; gap: 2px; min-width: 140px; padding: 10px 12px;
+  border: .5px solid var(--dsw-alias-border-l2, #0000001a); border-radius: var(--dsw-radius-md, 12px); }
+.hcx-team .team-number { font-size: 18px; font-weight: 500; line-height: 26px; font-variant-numeric: tabular-nums; }
+.hcx-team .team-actions, .hcx-team .team-invite, .hcx-team .team-member { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hcx-team .team-invite .hcx-input { flex: 1 1 220px; }
+.hcx-team .team-members { display: flex; flex-direction: column; gap: 8px; }
+.hcx-team .team-members h4 { margin: 0; font-size: 13px; font-weight: 500; line-height: 20px; }
+.hcx-team .team-member { justify-content: space-between; padding-top: 8px; border-top: .5px solid var(--dsw-alias-border-l2, #0000001a); }
+.hcx-team .team-member > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hcx-team .team-limit { flex: none; width: 96px; }
 `
 
 /**
@@ -275,8 +305,9 @@ export function createNovaFlowAccountUi(
   const status = element('span', 'hcx-chip')
   status.setAttribute('role', 'status')
   const headActions = element('div', 'hcx-head-actions')
+  const teamTab = button('hcx-button hcx-outline hcx-small', copy.teamTab)
   const refresh = button('hcx-button hcx-outline hcx-small', copy.refresh)
-  headActions.append(refresh)
+  headActions.append(teamTab, refresh)
   headRoot.append(title, headServer, status, headActions)
 
   const page = element('div', 'hcx-page')
@@ -380,6 +411,14 @@ export function createNovaFlowAccountUi(
   const body = element('div', 'hcx-body')
   body.append(accountColumn, routingColumn)
 
+  // The team tab swaps the whole page body for the team panel; it stays hidden until opened.
+  const teamSection = element('section', 'hcx-card hcx-team')
+  const teamPanel = element('div', 'team-panel')
+  const teamNotice = element('p', 'hcx-note')
+  teamNotice.setAttribute('role', 'status')
+  teamSection.append(teamPanel, teamNotice)
+  teamSection.hidden = true
+
   const serverForm = element('form', 'hcx-field')
   const serverLabel = element('label', 'hcx-label', copy.server)
   serverLabel.htmlFor = 'novaflow-server-address'
@@ -412,7 +451,7 @@ export function createNovaFlowAccountUi(
   const groupNote = element('p', 'hcx-note', copy.selectGroup)
   signin.append(signinTitle, groupNote, actions, serverLine, serverWarning, serverForm)
   const privacy = element('p', 'hcx-privacy', copy.privacy)
-  page.append(error, notice, body, signin, privacy)
+  page.append(error, notice, body, teamSection, signin, privacy)
 
   let snapshot: NovaFlowDesktopSnapshot | null = null
   let shownOrigin = ''
@@ -462,6 +501,76 @@ export function createNovaFlowAccountUi(
     }
     focusAfterRender = { group: name, action }
     edit({ autoGroups: order })
+  }
+  const teamCopy: TeamCopy = {
+    tab: copy.teamTab, emptyTitle: copy.teamEmptyTitle, emptyMessage: copy.teamEmptyMessage,
+    startPlan: copy.teamStartPlan, active: copy.teamActive, expired: copy.teamExpired,
+    balance: copy.teamBalance, held: copy.teamHeld, monthlyLimit: copy.teamMonthlyLimit,
+    unlimited: copy.teamUnlimited, monthlyUsed: copy.teamMonthlyUsed, expiresAt: copy.teamExpiresAt,
+    topup: copy.teamTopup, renew: copy.teamRenew, invitePlaceholder: copy.teamInvitePlaceholder,
+    invite: copy.teamInvite, members: copy.teamMembers, memberUsed: copy.teamMemberUsed,
+    saveLimit: copy.teamSaveLimit, teamId: copy.teamIdLabel, inviteSent: copy.teamInviteSent,
+    limitSaved: copy.teamLimitSaved, owner: copy.teamRoleOwner, member: copy.teamRoleMember,
+    refresh: copy.refresh, numberLocale: copy.numberLocale,
+  }
+  let teamOpen = false
+  let teamBusy = false
+  let teamView: TeamSummaryView | null | undefined
+  let teamOptions: TeamTopUpOption[] = []
+  const renderTeam = (): void => {
+    if (teamView === undefined) { teamPanel.replaceChildren(); return }
+    renderTeamPanel(teamPanel, teamView, teamActions, teamCopy, teamOptions)
+  }
+  const loadTeam = async (): Promise<void> => {
+    if (snapshot?.account.status !== 'signed-in') { teamView = undefined; teamOptions = []; renderTeam(); return }
+    const team = await operations.readTeam().catch(() => undefined)
+    if (team === undefined) { teamNotice.textContent = copy.failed; return }
+    teamView = team
+    teamOptions = []
+    if (team?.role === 'owner') {
+      const info = await operations.readTeamTopUpInfo().catch(() => ({ packages: [], payMethods: [] }))
+      teamOptions = info.packages.map(item => ({ points: item.points, money: item.money, name: item.name }))
+    }
+    renderTeam()
+    render()
+  }
+  const runTeam = async (task: () => Promise<void>): Promise<void> => {
+    if (teamBusy || lifetime.signal.aborted) return
+    teamBusy = true
+    teamNotice.textContent = ''
+    try { await task() } catch (_teamError) { teamNotice.textContent = copy.failed } finally { teamBusy = false; render() }
+  }
+  const teamActions: TeamPanelActions = {
+    refresh: () => { void loadTeam() },
+    invite: (email) => {
+      void runTeam(async () => {
+        const result = await operations.inviteTeamMember(email) as Record<string, unknown>
+        const link = typeof result.link === 'string' ? result.link : ''
+        teamNotice.textContent = link === '' ? copy.teamInviteSent : `${copy.teamInviteSent} ${link}`
+        void loadTeam()
+      })
+    },
+    setLimit: (userId, limitPoints) => {
+      void runTeam(async () => {
+        await operations.setTeamMemberLimit(userId, limitPoints)
+        teamNotice.textContent = copy.teamLimitSaved
+        void loadTeam()
+      })
+    },
+    startPlan: () => {
+      void runTeam(async () => {
+        const result = await operations.startTeamPlan()
+        if (result === 'paid') { teamNotice.textContent = copy.teamPaid; void loadTeam() }
+        else if (result === 'failed') teamNotice.textContent = copy.topupFailed
+      })
+    },
+    startTopup: (amount) => {
+      void runTeam(async () => {
+        const result = await operations.startTeamTopup(amount)
+        if (result === 'paid') { teamNotice.textContent = copy.teamPaid; void loadTeam() }
+        else if (result === 'failed') teamNotice.textContent = copy.topupFailed
+      })
+    },
   }
   const failureText = (code: AccountFailure): string => {
     switch (code) {
@@ -591,12 +700,18 @@ export function createNovaFlowAccountUi(
       groups = []; autoOffer = null; shownGroups = ''; shownOrder = ''; edited = false; groupNotice = ''; actionError = undefined
       groupSelect.replaceChildren()
       operationMessage = ''
+      teamOpen = false; teamView = undefined; teamOptions = []; teamNotice.textContent = ''
     }
     error.textContent = operationMessage
     groupProgress.textContent = busy === 'group' ? `${copy.switchingGroup} ${pending.group}…` : groupNotice
-    body.hidden = !signedIn
+    if (!signedIn) teamOpen = false
+    body.hidden = !signedIn || teamOpen
+    teamSection.hidden = !signedIn || !teamOpen
     signin.hidden = signedIn
     headActions.hidden = !signedIn
+    teamTab.classList.toggle('hcx-primary', teamOpen)
+    teamTab.classList.toggle('hcx-outline', !teamOpen)
+    teamTab.setAttribute('aria-pressed', String(teamOpen))
     status.dataset.status = account?.status ?? 'signed-out'
     status.textContent = signedIn ? copy.signedIn : account?.status === 'signing-in' ? copy.signingIn : copy.signedOut
     const siteSession = snapshot?.accountMode === 'site-session'
@@ -648,6 +763,7 @@ export function createNovaFlowAccountUi(
       deviceValue.textContent = wallet ? amount(wallet.deviceUsage) : '—'
       limitValue.textContent = wallet ? wallet.deviceLimit === undefined ? copy.deviceUnlimited : amount(wallet.deviceLimit) : '—'
       serverValue.textContent = snapshot?.serverOrigin ?? ''
+      if (topUp !== undefined) topUp.hidden = teamView !== undefined && teamView !== null
     }
     const origin = snapshot?.serverOrigin ?? ''
     const custom = origin !== '' && origin !== DEFAULT_NOVAFLOW_ORIGIN
@@ -739,6 +855,11 @@ export function createNovaFlowAccountUi(
   cancel.addEventListener('click', () => { void perform('cancel') })
   signOut.addEventListener('click', () => { void perform('sign-out') })
   refresh.addEventListener('click', () => { void perform('refresh') })
+  teamTab.addEventListener('click', () => {
+    teamOpen = !teamOpen
+    if (teamOpen && teamView === undefined) void loadTeam()
+    render()
+  })
   groupSelect.addEventListener('change', () => { edit({ group: groupSelect.value }) })
   autoRestore.addEventListener('click', () => { edit({ autoGroups: null }) })
   retryBox.addEventListener('change', () => { edit({ crossGroupRetry: retryBox.checked }) })
@@ -769,6 +890,7 @@ export function createNovaFlowAccountUi(
       if (busy !== 'sign-out' && busy !== 'start') { generation++; busy = undefined }
     }
     revision++; snapshot = next; render()
+    if (next.account.status === 'signed-in' && previous?.status !== 'signed-in') void loadTeam()
   })
   render()
   return {
@@ -784,9 +906,12 @@ export function createNovaFlowAccountUi(
       if (version === revision) snapshot = next
       operationMessage = ''; render()
       const operation = generation
-      if (snapshot?.account.status === 'signed-in') void operations.refreshWallet().catch((_walletError: unknown) => {
-        if (operation === generation && !lifetime.signal.aborted) { operationMessage = copy.failed; render() }
-      })
+      if (snapshot?.account.status === 'signed-in') {
+        void operations.refreshWallet().catch((_walletError: unknown) => {
+          if (operation === generation && !lifetime.signal.aborted) { operationMessage = copy.failed; render() }
+        })
+        void loadTeam()
+      }
     },
     unmount() { opening++; headRoot.remove(); page.remove() },
     dispose() { lifetime.abort(); generation++; opening++; unsubscribe(); headRoot.remove(); page.remove(); style.remove() },

@@ -104,6 +104,14 @@ export class NovaFlowDesktopRuntime {
     return (await this.account.getRequestCredentials()).accessToken
   }
 
+  /**
+   * Read the current account bearer for main-process account API calls such as team management.
+   * @returns the native access token; callers must never forward it to a renderer or log it.
+   */
+  async getAccountAccessToken(): Promise<string> {
+    return (await this.account.getRequestCredentials()).accessToken
+  }
+
   /** @returns a fresh safe projection suitable for owned-window IPC. */
   getSnapshot(): NovaFlowDesktopSnapshot {
     const catalog = this.catalog.getSnapshot()

@@ -1,0 +1,26 @@
+{
+  "name": "novaflow-web-account",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NovaFlow account and team UI for the DSH Web client.",
+  "type": "module",
+  "main": "index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./client": "./client/index.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "files": [
+    "index.mjs",
+    "client/",
+    "cordis.yml"
+  ]
+}

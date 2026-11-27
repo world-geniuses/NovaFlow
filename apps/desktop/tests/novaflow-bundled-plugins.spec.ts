@@ -42,6 +42,7 @@ it('stages every reviewed bundle and compatibility package without running plugi
   expect(manifest.dependencies).toEqual({ 'existing-core': 'file:./core.tgz',
     'dsh-douyin-comments': 'file:./third-party/dsh-douyin-comments',
     'dsh-comment-viewer': 'file:./third-party/dsh-comment-viewer',
+    'dsh-fleet-agent': 'file:./third-party/dsh-fleet-agent',
     'dsh-skill-explorer': 'file:./third-party/dsh-skill-explorer',
     'dsh-plugin-pdd-ego': 'file:./third-party/dsh-plugin-pdd-ego' })
   for (const plugin of [...NOVAFLOW_BUNDLED_PLUGINS, ...NOVAFLOW_OPTIONAL_PLUGINS, ...NOVAFLOW_COMPAT_PLUGINS]) {
@@ -59,6 +60,11 @@ it('stages every reviewed bundle and compatibility package without running plugi
       // 执行层必须随包：缺 scripts/ 的包在运行时找不到上架脚本。
       expect(existsSync(join(staged, 'scripts', 'run_listing_ego.mjs'))).toBe(true)
       expect(existsSync(join(staged, 'scripts', 'tools', 'xlsx_to_product.py'))).toBe(true)
+    } else if (plugin.name === 'dsh-fleet-agent') {
+      expect(notice).toContain('dsh-fleet-agent')
+      expect(notice).toContain('UNLICENSED')
+      expect(existsSync(join(staged, 'src', 'provider-application.mjs'))).toBe(false)
+      expect(existsSync(join(staged, 'src', 'plugin-update.mjs'))).toBe(false)
     } else {
       expect(notice).toContain('monagisa/douyin-ai-collector')
     }

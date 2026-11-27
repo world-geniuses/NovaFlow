@@ -1,0 +1,13 @@
+dsh-fleet-agent
+Copyright (c) 2026 world-geniuses
+
+License: UNLICENSED
+Bundled with NovaFlow under the project's proprietary terms. All rights reserved.
+
+This NovaFlow bundle intentionally excludes the team model provider and the
+plugin self-update feature. Team identity, points and model access remain in
+NovaFlow Account; the plugin only manages team enrollment, status and the
+shared plugin library.
+
+The Satoshi font files under src/client/assets are Copyright Indian Type
+Foundry and are distributed under the SIL Open Font License 1.1.

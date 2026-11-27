@@ -113,6 +113,33 @@ export interface NovaFlowAccountCopy {
   moveDown: string
   saveRouting: string
   routingSaved: string
+  /** Team tab and panel copy. */
+  teamTab: string
+  teamEmptyTitle: string
+  teamEmptyMessage: string
+  teamStartPlan: string
+  teamActive: string
+  teamExpired: string
+  teamBalance: string
+  teamHeld: string
+  teamMonthlyLimit: string
+  teamUnlimited: string
+  teamMonthlyUsed: string
+  teamExpiresAt: string
+  teamTopup: string
+  teamRenew: string
+  teamInvitePlaceholder: string
+  teamInvite: string
+  teamMembers: string
+  teamMemberUsed: string
+  teamSaveLimit: string
+  teamIdLabel: string
+  teamInviteSent: string
+  teamLimitSaved: string
+  teamRoleOwner: string
+  teamRoleMember: string
+  /** Confirmation after a team plan or top-up order is paid. */
+  teamPaid: string
 }
 
 /**
@@ -158,6 +185,13 @@ export function novaFlowAccountCopy(language: string): NovaFlowAccountCopy {
     autoRetry: '请求失败时换下一个分组重试', autoBilling: '按实际使用的分组倍率计费', routeOrder: '当前顺序',
     autoNoRoute: '顺序中的分组目前都不可用，请求会失败。请换一个分组或重新设置顺序。',
     moveUp: '上移', moveDown: '下移', saveRouting: '保存设置', routingSaved: '已保存分组设置',
+    teamTab: '团队', teamEmptyTitle: '团队版', teamEmptyMessage: '开通团队版 1999/年，可邀请 100 名成员，共享团队积分池。',
+    teamStartPlan: '开通团队版', teamActive: '有效', teamExpired: '已到期', teamBalance: '团队积分', teamHeld: '冻结',
+    teamMonthlyLimit: '我的月限额', teamUnlimited: '不限', teamMonthlyUsed: '本月已用', teamExpiresAt: '团队到期',
+    teamTopup: '团队积分充值', teamRenew: '续费团队版', teamInvitePlaceholder: '成员邮箱', teamInvite: '发送邀请',
+    teamMembers: '成员', teamMemberUsed: '已用', teamSaveLimit: '保存限额', teamIdLabel: '团队 ID',
+    teamInviteSent: '邀请已发送', teamLimitSaved: '限额已更新', teamRoleOwner: '管理员', teamRoleMember: '成员',
+    teamPaid: '支付成功，团队积分已更新。',
   } : {
     switchTitle: 'Switch account', switchMessage: 'This workspace has running or scheduled tasks. Continuing will stop them and close this workspace.', switchContinue: 'Stop tasks and continue', switchCancel: 'Keep current account',
     signInSite: 'Sign in and use models', waitingSite: 'Complete account verification in the sign-in window…', siteGroupHint: 'Signing in loads the models available to your account.',
@@ -199,5 +233,12 @@ export function novaFlowAccountCopy(language: string): NovaFlowAccountCopy {
     autoRetry: 'Retry with the next group when a request fails', autoBilling: 'charged at the rate of the group that serves each request', routeOrder: 'Current order',
     autoNoRoute: 'No group in the order is available now, so requests will fail. Choose another group or order.',
     moveUp: 'Move up', moveDown: 'Move down', saveRouting: 'Save', routingSaved: 'Group settings saved',
+    teamTab: 'Team', teamEmptyTitle: 'Team plan', teamEmptyMessage: 'Unlock the team plan for ¥1999/year: invite up to 100 members and share one points pool.',
+    teamStartPlan: 'Start team plan', teamActive: 'Active', teamExpired: 'Expired', teamBalance: 'Team points', teamHeld: 'Held',
+    teamMonthlyLimit: 'My monthly limit', teamUnlimited: 'Unlimited', teamMonthlyUsed: 'Used this month', teamExpiresAt: 'Team expires',
+    teamTopup: 'Top up team points', teamRenew: 'Renew team plan', teamInvitePlaceholder: 'Member email', teamInvite: 'Send invite',
+    teamMembers: 'Members', teamMemberUsed: 'Used', teamSaveLimit: 'Save limit', teamIdLabel: 'Team ID',
+    teamInviteSent: 'Invitation sent', teamLimitSaved: 'Limit updated', teamRoleOwner: 'Owner', teamRoleMember: 'Member',
+    teamPaid: 'Payment complete; team points updated.',
   }
 }

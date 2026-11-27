@@ -2,6 +2,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { createNovaFlowAccountUi, novaFlowAccountCopy, type NovaFlowAccountPage, type NovaFlowAccountUiOperations } from './novaflow/account-ui.ts'
 import type { NovaFlowDesktopSnapshot } from './novaflow/runtime.ts'
+import type { TeamOrderState, TeamSummaryView, TeamTopUpInfo } from './novaflow/team.ts'
 import { NOVAFLOW_ACCESS_MODE } from './novaflow/server-default.ts'
 
 /** Account summary the page's sidebar entry may read; it carries no credentials, group or wallet data. */
@@ -67,6 +68,12 @@ export function installNovaFlowAccountUi(): void {
     signOut: () => ipcRenderer.invoke('novaflow:sign-out') as Promise<{ remoteRevoked: boolean; cancelled?: boolean }>,
     openPage: page => ipcRenderer.invoke('novaflow:open-page', page) as Promise<void>,
     openTopUp: () => { void ipcRenderer.invoke('novaflow:open-topup') },
+    readTeam: () => ipcRenderer.invoke('novaflow:team-read') as Promise<TeamSummaryView | null>,
+    readTeamTopUpInfo: () => ipcRenderer.invoke('novaflow:team-topup-info') as Promise<TeamTopUpInfo>,
+    inviteTeamMember: email => ipcRenderer.invoke('novaflow:team-invite', email) as Promise<unknown>,
+    setTeamMemberLimit: (userId, limitPoints) => ipcRenderer.invoke('novaflow:team-set-limit', userId, limitPoints) as Promise<unknown>,
+    startTeamPlan: () => ipcRenderer.invoke('novaflow:team-plan') as Promise<TeamOrderState | 'cancelled'>,
+    startTeamTopup: amount => ipcRenderer.invoke('novaflow:team-topup', amount) as Promise<TeamOrderState | 'cancelled'>,
     refresh: () => ipcRenderer.invoke('novaflow:refresh') as ReturnType<NovaFlowAccountUiOperations['refresh']>,
     refreshCatalog: () => ipcRenderer.invoke('novaflow:refresh-catalog') as ReturnType<NovaFlowAccountUiOperations['refreshCatalog']>,
     restore: () => ipcRenderer.invoke('novaflow:restore') as ReturnType<NovaFlowAccountUiOperations['restore']>,

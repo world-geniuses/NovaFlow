@@ -1,0 +1,27 @@
+- id: ui-settings-account
+  disabled: true
+- insert:
+    - id: novaflow-web-account
+      name: 'novaflow-web-account'
+
+- id: llm-pi-ai
+  config:
+    providers:
+      novaflow:
+        displayName: NovaFlow
+        api: openai-completions
+        baseURL: https://account.lanjiaotrade.com/v1
+        apiKeyEnv: NOVAFLOW_ACCESS_TOKEN
+        models:
+          - id: DeepSeek V4.1 Flash 1017 Eco
+            name: DeepSeek V4.1 Flash 1017 Eco
+            contextWindow: 65536
+            maxTokens: 8192
+          - id: Kimi K3.1 Pro
+            name: Kimi K3.1 Pro
+            contextWindow: 131072
+            maxTokens: 8192
+          - id: deepseek-flash
+            name: DeepSeek Flash
+            contextWindow: 65536
+            maxTokens: 8192

@@ -73,6 +73,7 @@ export const OPTIONAL_BUNDLES: readonly string[] = [
 /** NovaFlow launcher bundles shipped installed but switched off for the user to turn on. */
 export const NOVAFLOW_OPTIONAL_BUNDLES: readonly string[] = [
   'dsh-douyin-comments',
+  'dsh-fleet-agent',
 ]
 
 /** Public DSH release members available through the ordinary on-demand bundle installer. */

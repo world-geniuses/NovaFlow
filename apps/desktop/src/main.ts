@@ -1,6 +1,6 @@
 import { installFileActions } from './file-actions.ts'
 import { NovaFlowDesktopRuntime, type NovaFlowDesktopSnapshot } from './novaflow/runtime.ts'
-import { NewApiSessionTransport, newApiSessionEndpoint, parseNewApiRefreshRecord, readNewApiCatalog, readNewApiWallet } from './novaflow/new-api.ts'
+import { NewApiSessionTransport, newApiSessionEndpoint, parseNewApiRefreshRecord, readNewApiCatalog, readNewApiWallet, type NewApiTopUpOrder } from './novaflow/new-api.ts'
 import { openNewApiLoginWindow } from './novaflow/new-api-login.ts'
 import { SafeStorageRefreshStore } from './novaflow/secure-storage.ts'
 import { startNovaFlowLoopbackRelay } from './novaflow/loopback-relay.ts'
@@ -18,6 +18,10 @@ import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { DesktopAccountScopes, desktopAccountIdentity, desktopAccountKey } from './account-scopes.ts'
 import { readNovaFlowBundledPlugins } from './novaflow/bundled-plugins.ts'
 import { DesktopAccountSwitch } from './account-switch.ts'
+import {
+  inviteTeamMember, readTeamOrderState, readTeamSummary, readTeamTopUpInfo,
+  setTeamMemberLimit, startTeamPlan, startTeamTopup, type TeamOrderState,
+} from './novaflow/team.ts'
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
 import { existsSync, readFileSync } from 'node:fs'
@@ -68,7 +72,7 @@ import { readDesktopLoginShellEnvironment, resolveDesktopLoginShellConfig } from
 import { desktopClientVersion } from './client-metadata.ts'
 import { DesktopUpdateDialog, type UpdateDialogOptions } from './update-dialog.ts'
 import { DesktopQuotaDialog } from './quota-dialog.ts'
-import { DesktopTopUpDialog } from './topup-dialog.ts'
+import { DesktopTopUpDialog, paymentDocument } from './topup-dialog.ts'
 import { quoteNewApiTopUp, readNewApiTopUpInfo, readNewApiTopUpState, startNewApiTopUp } from './novaflow/new-api.ts'
 import type { NovaFlowQuotaDisplay } from './novaflow/quota-display.ts'
 import { DesktopBrowserGuests } from './browser-guests.ts'
@@ -760,11 +764,105 @@ async function main(): Promise<void> {
     assertProductSender(event)
     return novaflow.selectGroup(selection)
   })
+  const teamOrder = (value: Record<string, unknown>): NewApiTopUpOrder => {
+    const data = typeof value.data === 'object' && value.data !== null ? value.data as Record<string, unknown> : {}
+    const fields: Record<string, string> = {}
+    for (const [key, field] of Object.entries(data)) {
+      if (typeof field === 'string' && field.length <= 2048 && !/[\u0000-\u001f\u007f]/u.test(field)) fields[key] = field
+    }
+    const payUrl = typeof value.url === 'string' ? value.url : ''
+    if (fields.out_trade_no === undefined || !payUrl.startsWith('https://')) throw new Error('novaflow: invalid team order')
+    return { tradeNo: fields.out_trade_no, payUrl, fields }
+  }
+  const payTeamOrder = async (order: NewApiTopUpOrder, title: string): Promise<TeamOrderState | 'cancelled'> => {
+    const parent = currentMainWindow()
+    const window = new BrowserWindow({
+      width: 430, height: 660, title, autoHideMenuBar: true,
+      ...(parent === undefined ? {} : { parent }),
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true },
+    })
+    window.setMenu(null)
+    window.webContents.setWindowOpenHandler(({ url }) => {
+      if (/^https:/u.test(url)) void shell.openExternal(url)
+      return { action: 'deny' }
+    })
+    await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(paymentDocument(order, title))}`).catch((_loadError: unknown) => {
+      if (!window.isDestroyed()) window.destroy()
+      throw _loadError
+    })
+    const accessToken = await novaflow.getAccountAccessToken()
+    const access = { accessToken }
+    const origin = server.get()
+    return await new Promise((resolve) => {
+      let settled = false
+      const finish = (result: TeamOrderState | 'cancelled'): void => {
+        if (settled) return
+        settled = true
+        clearInterval(timer)
+        clearTimeout(timeout)
+        if (!window.isDestroyed()) window.destroy()
+        resolve(result)
+      }
+      const timer = setInterval(() => {
+        void readTeamOrderState(origin, access, order.tradeNo, AbortSignal.timeout(15_000)).then((state) => {
+          if (state === 'paid' || state === 'failed') finish(state)
+        }).catch((_pollError: unknown) => { /* A transient read failure keeps polling. */ })
+      }, 2_000)
+      const timeout = setTimeout(() => { finish('cancelled') }, 10 * 60 * 1000)
+      window.on('closed', () => { finish('cancelled') })
+    })
+  }
+  ipcMain.handle('novaflow:team-read', async (event) => {
+    assertProductSender(event)
+    const accessToken = await novaflow.getAccountAccessToken()
+    return readTeamSummary(server.get(), { accessToken }, AbortSignal.timeout(15_000))
+  })
+  ipcMain.handle('novaflow:team-topup-info', async (event) => {
+    assertProductSender(event)
+    const accessToken = await novaflow.getAccountAccessToken()
+    try {
+      return await readTeamTopUpInfo(server.get(), { accessToken }, AbortSignal.timeout(15_000))
+    } catch (_infoError) {
+      return { packages: [], payMethods: [] }
+    }
+  })
+  ipcMain.handle('novaflow:team-invite', async (event, email: unknown) => {
+    assertProductSender(event)
+    if (typeof email !== 'string' || email.trim() === '') throw new Error('novaflow: invalid team invite email')
+    const accessToken = await novaflow.getAccountAccessToken()
+    return inviteTeamMember(server.get(), { accessToken }, email.trim(), AbortSignal.timeout(15_000))
+  })
+  ipcMain.handle('novaflow:team-set-limit', async (event, userId: unknown, limit: unknown) => {
+    assertProductSender(event)
+    const id = Number(userId)
+    const limitPoints = limit === null ? null : Number(limit)
+    if (!Number.isSafeInteger(id) || id < 1) throw new Error('novaflow: invalid team member')
+    if (limitPoints !== null && (!Number.isSafeInteger(limitPoints) || limitPoints < 0)) throw new Error('novaflow: invalid team limit')
+    const accessToken = await novaflow.getAccountAccessToken()
+    return setTeamMemberLimit(server.get(), { accessToken }, id, limitPoints, AbortSignal.timeout(15_000))
+  })
+  ipcMain.handle('novaflow:team-plan', async (event) => {
+    assertProductSender(event)
+    const accessToken = await novaflow.getAccountAccessToken()
+    const copy = novaFlowAccountCopy(locale.id)
+    const value = await startTeamPlan(server.get(), { accessToken }, 'alipay', AbortSignal.timeout(15_000))
+    return payTeamOrder(teamOrder(value), copy.topupTitle)
+  })
+  ipcMain.handle('novaflow:team-topup', async (event, amount: unknown) => {
+    assertProductSender(event)
+    const points = Number(amount)
+    if (!Number.isSafeInteger(points) || points < 1) throw new Error('novaflow: invalid team top-up amount')
+    const accessToken = await novaflow.getAccountAccessToken()
+    const copy = novaFlowAccountCopy(locale.id)
+    const value = await startTeamTopup(server.get(), { accessToken }, points, 'alipay', AbortSignal.timeout(15_000))
+    return payTeamOrder(teamOrder(value), copy.topupTitle)
+  })
   const backend = new DesktopBackendController((onFailure) => {
     const hostInspectPort = developmentHostInspectPort(development)
     const host = new DesktopHostProcess(resources.node, resources.dsh, paths.profile,
       hostInspectPort, { ...hostEnvironment, DSH_HOME: accountScope.home, DSH_NOVAFLOW_SCOPE_PATCH: accountScope.patchFile,
         ...(accountScope.agentsHome === undefined ? {} : { DSH_AGENTS_HOME: accountScope.agentsHome }),
+        NOVAFLOW_ACCOUNT_BASE: server.get(),
         DSH_CLIENT_VERSION: desktopClientVersion(), DSH_NOVAFLOW_DESKTOP: '1', DSH_TELEMETRY_DISABLED: '1' }, onFailure,
       primaryRuntime,
       resources, nativeConfiguration(), saveModelCapacity)
