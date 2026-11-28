@@ -74,6 +74,7 @@ export const OPTIONAL_BUNDLES: readonly string[] = [
 export const NOVAFLOW_OPTIONAL_BUNDLES: readonly string[] = [
   'dsh-douyin-comments',
   'dsh-fleet-agent',
+  'dsh-plugin-shop-accounts',
 ]
 
 /** Public DSH release members available through the ordinary on-demand bundle installer. */

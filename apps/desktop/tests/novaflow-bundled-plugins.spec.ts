@@ -43,6 +43,7 @@ it('stages every reviewed bundle and compatibility package without running plugi
     'dsh-douyin-comments': 'file:./third-party/dsh-douyin-comments',
     'dsh-comment-viewer': 'file:./third-party/dsh-comment-viewer',
     'dsh-fleet-agent': 'file:./third-party/dsh-fleet-agent',
+    'dsh-plugin-shop-accounts': 'file:./third-party/dsh-plugin-shop-accounts',
     'dsh-skill-explorer': 'file:./third-party/dsh-skill-explorer',
     'dsh-plugin-pdd-ego': 'file:./third-party/dsh-plugin-pdd-ego' })
   for (const plugin of [...NOVAFLOW_BUNDLED_PLUGINS, ...NOVAFLOW_OPTIONAL_PLUGINS, ...NOVAFLOW_COMPAT_PLUGINS]) {
@@ -65,6 +66,9 @@ it('stages every reviewed bundle and compatibility package without running plugi
       expect(notice).toContain('UNLICENSED')
       expect(existsSync(join(staged, 'src', 'provider-application.mjs'))).toBe(false)
       expect(existsSync(join(staged, 'src', 'plugin-update.mjs'))).toBe(false)
+    } else if (plugin.name === 'dsh-plugin-shop-accounts') {
+      expect(notice).toContain('MIT')
+      expect(readFileSync(join(staged, 'lib', 'index.js'), 'utf8')).toContain('随包版本不支持自更新')
     } else {
       expect(notice).toContain('monagisa/douyin-ai-collector')
     }

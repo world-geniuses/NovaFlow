@@ -12,6 +12,7 @@ export const NOVAFLOW_BUNDLED_PLUGINS = [
 export const NOVAFLOW_OPTIONAL_PLUGINS = [
   { name: 'dsh-douyin-comments', version: '0.9.57' },
   { name: 'dsh-fleet-agent', version: '0.1.3' },
+  { name: 'dsh-plugin-shop-accounts', version: '0.6.10' },
 ] as const
 
 /** Installed only so profiles created before the merged Douyin bundle still load their old bundles. */

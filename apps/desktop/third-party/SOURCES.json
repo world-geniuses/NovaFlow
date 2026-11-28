@@ -47,6 +47,16 @@
       "bundled": true,
       "optional": true,
       "note": "NovaFlow 内维护的团队管理客户端：账号制入网、团队状态、共享插件库。已移除团队模型 provider 和插件自更新；模型与积分仍由 NovaFlow Account 管理。"
+    },
+    {
+      "name": "dsh-plugin-shop-accounts",
+      "version": "0.6.10",
+      "upstreamPath": "多店铺管理/dsh-plugin-shop-accounts",
+      "declaredLicense": "MIT",
+      "repository": "local",
+      "bundled": true,
+      "optional": true,
+      "note": "NovaFlow 随包的可选店铺账号管理插件：一店一份 Chrome 档案，支持拼多多、淘宝、天猫、抖店、京东、1688。已禁用插件自更新，随 NovaFlow 更新。"
     }
   ],
   "localChanges": [

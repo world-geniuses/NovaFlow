@@ -1,0 +1,4 @@
+dsh-plugin-shop-accounts
+Copyright (c) 2026 NovaFlow contributors
+Licensed under the MIT License. See LICENSE in this directory.
+Bundled with NovaFlow as an optional plugin; self-update is disabled.
