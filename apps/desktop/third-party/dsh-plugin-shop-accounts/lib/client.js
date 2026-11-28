@@ -972,7 +972,7 @@ window.__ModuleLoader__.load({
               h('button', { className: 'sa-btn sa-btn-primary', onClick: save }, '保存设置'),
               h('button', { className: 'sa-btn', onClick: function () { load(false); toast('ok', '已刷新'); } }, '刷新'))),
 
-          h('div', { className: 'sa-card' },
+          false && h('div', { className: 'sa-card' },
             h('div', { style: { fontWeight: 600 } }, '版本与更新'),
             h('div', { className: 'sa-hint' },
               '当前版本：v' + (version || '?') +
