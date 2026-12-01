@@ -129,6 +129,50 @@
         "created_by": "aoci-init",
         "order": 106,
         "enabled": true
+      },
+      {
+        "rule_id": "exclude-build-outputs",
+        "action": "exclude",
+        "pattern": "**/lib/**",
+        "pattern_kind": "glob",
+        "reason": "tsc 与 tsdown 的构建产物目录，由 pnpm build:artifacts 生成且多数被 .gitignore 忽略；不属于源码认知范围",
+        "source": "user",
+        "created_by": "devin",
+        "order": 200,
+        "enabled": true
+      },
+      {
+        "rule_id": "exclude-locale-json",
+        "action": "exclude",
+        "pattern": "**/locale/*.json",
+        "pattern_kind": "glob",
+        "reason": "每语言一份的标题与描述翻译，内容互为翻译且无独立认知价值",
+        "source": "user",
+        "created_by": "devin",
+        "order": 210,
+        "enabled": true
+      },
+      {
+        "rule_id": "exclude-tsconfig",
+        "action": "exclude",
+        "pattern": "**/tsconfig*.json",
+        "pattern_kind": "glob",
+        "reason": "编译工程声明（extends/include/references），依赖关系已由源码与包清单表达",
+        "source": "user",
+        "created_by": "devin",
+        "order": 211,
+        "enabled": true
+      },
+      {
+        "rule_id": "exclude-package-json",
+        "action": "exclude",
+        "pattern": "**/package.json",
+        "pattern_kind": "glob",
+        "reason": "包清单字段（exports/依赖/脚本）可从源码与构建配置直接读出，重复登记无认知增益",
+        "source": "user",
+        "created_by": "devin",
+        "order": 212,
+        "enabled": true
       }
     ]
   },
